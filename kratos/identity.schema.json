@@ -1,5 +1,5 @@
 {
-  "$id": "https://refer-api.cobyzero.com/kratos/identity.schema.json",
+  "$id": "urn:kratos:identity:default",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "User",
   "type": "object",

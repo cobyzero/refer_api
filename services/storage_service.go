@@ -41,6 +41,26 @@ type storageService struct {
 	publicURL map[string]string // bucket -> public base URL (no trailing slash)
 }
 
+// resolveBucketName returns the actual S3/R2 bucket name, allowing overrides
+// via R2_BUCKET_UPLOADS, R2_BUCKET_PRODUCTS, and R2_BUCKET_AVATARS.
+func resolveBucketName(bucket string) string {
+	var envKey string
+	switch bucket {
+	case BucketUploads:
+		envKey = "R2_BUCKET_UPLOADS"
+	case BucketProducts:
+		envKey = "R2_BUCKET_PRODUCTS"
+	case BucketAvatars:
+		envKey = "R2_BUCKET_AVATARS"
+	}
+	if envKey != "" {
+		if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+			return v
+		}
+	}
+	return bucket
+}
+
 // r2PublicURL returns the configured public base URL for a bucket ("" if none).
 func r2PublicURL(bucket string) string {
 	switch bucket {
@@ -106,13 +126,14 @@ func (s *storageService) Check(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("r2 not configured")
 	}
 	var maxMs int64
-	for _, bucket := range []string{BucketUploads, BucketProducts, BucketAvatars} {
+	for _, logicalBucket := range []string{BucketUploads, BucketProducts, BucketAvatars} {
+		actualBucket := resolveBucketName(logicalBucket)
 		start := time.Now()
 		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)})
+		_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(actualBucket)})
 		cancel()
 		if err != nil {
-			return 0, fmt.Errorf("bucket %s: %w", bucket, err)
+			return 0, fmt.Errorf("bucket %s: %w", actualBucket, err)
 		}
 		if ms := time.Since(start).Milliseconds(); ms > maxMs {
 			maxMs = ms
@@ -135,14 +156,15 @@ func (s *storageService) upload(bucket, filename string, data []byte, contentTyp
 	key := filepath.Base(filename)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	actualBucket := resolveBucketName(bucket)
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(bucket),
+		Bucket:      aws.String(actualBucket),
 		Key:         aws.String(key),
 		Body:        bytes.NewReader(data),
 		ContentType: aws.String(contentType),
 	})
 	if err != nil {
-		return "", fmt.Errorf("r2 upload (bucket %s): %w", bucket, err)
+		return "", fmt.Errorf("r2 upload (bucket %s): %w", actualBucket, err)
 	}
 	return fmt.Sprintf("%s/%s", base, key), nil
 }

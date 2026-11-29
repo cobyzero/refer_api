@@ -2,6 +2,8 @@ package database
 
 import (
 	"context"
+	"os"
+	"strings"
 	"time"
 
 	"refer_api/models"
@@ -46,8 +48,13 @@ func EnsureAdmin(db *bun.DB, authUserID string) error {
 		}
 	}
 
+	adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	if adminEmail == "" {
+		adminEmail = "admin@admin.com"
+	}
+
 	// 2. Check if admin already exists
-	exists, err := db.NewSelect().Model((*models.User)(nil)).Where("email = ?", "admin@admin.com").Exists(ctx)
+	exists, err := db.NewSelect().Model((*models.User)(nil)).Where("email = ?", adminEmail).Exists(ctx)
 	if err != nil {
 		return err
 	}
@@ -64,7 +71,7 @@ func EnsureAdmin(db *bun.DB, authUserID string) error {
 	admin := &models.User{
 		ID:          adminID,
 		Name:        "Admin",
-		Email:       "admin@admin.com",
+		Email:       adminEmail,
 		Password:    "",
 		KeepUpdated: true,
 		CreatedAt:   time.Now(),
